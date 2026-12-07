@@ -86,7 +86,7 @@ object Backdrop {
     const val FOLDER = "Wallpapers"
 
     /** Opacidade da foto em cada intensidade (Discreta, Média, Forte). */
-    private val PHOTO_ALPHA = intArrayOf(100, 155, 215)
+    private val PHOTO_ALPHA = intArrayOf(150, 205, 255)
 
     fun publicFolder(): File =
         File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), FOLDER)
@@ -181,7 +181,7 @@ object Backdrop {
      */
     private fun drawPhoto(canvas: Canvas, image: Bitmap, alpha: Int, w: Int, h: Int) {
         val portrait = image.height > image.width * 0.9f
-        val area = if (portrait) RectF(w * 0.30f, 0f, w.toFloat(), h.toFloat()) else RectF(0f, 0f, w.toFloat(), h.toFloat())
+        val area = if (portrait) RectF(w * 0.50f, 0f, w.toFloat(), h.toFloat()) else RectF(0f, 0f, w.toFloat(), h.toFloat())
         val scale = max(area.width() / image.width, area.height() / image.height)
         val srcW = area.width() / scale
         val srcH = area.height() / scale
@@ -197,12 +197,13 @@ object Backdrop {
         // Máscara: transparência suave nas bordas, sem emenda com o tema por baixo
         val mask = Paint(Paint.ANTI_ALIAS_FLAG)
         mask.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-        val fadeEnd = area.left + area.width() * (if (portrait) 0.24f else 0.7f)
+        val fadeEnd = area.left + area.width() * (if (portrait) 0.22f else 0.7f)
         val startAlpha = if (portrait) 0x00 else 0x40
         mask.shader = LinearGradient(area.left, 0f, fadeEnd, 0f,
             Style.withAlpha(0, startAlpha), 0xFF000000.toInt(), Shader.TileMode.CLAMP)
         canvas.drawRect(area, mask)
-        mask.shader = LinearGradient(0f, h * 0.55f, 0f, h.toFloat(),
+        // Some só perto da fileira de apps, sem apagar os rostos
+        mask.shader = LinearGradient(0f, h * 0.80f, 0f, h.toFloat(),
             0xFF000000.toInt(), 0x00000000, Shader.TileMode.CLAMP)
         canvas.drawRect(area, mask)
         canvas.restoreToCount(layer)
@@ -213,7 +214,7 @@ object Backdrop {
         val paint = Paint(Paint.DITHER_FLAG)
         val r = max(w, h) * 0.75f
         paint.shader = RadialGradient(w * 0.5f, h * 0.45f, r,
-            intArrayOf(0x00000000, 0x00000000, 0x8C000000.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            intArrayOf(0x00000000, 0x00000000, 0x66000000), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
     }
 

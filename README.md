@@ -57,7 +57,7 @@ Para desfazer: `adb shell setprop persist.sys.usb0device 1`. O instalador oferec
 |---|---|
 | **Visual de cinema** | Destaque no topo com saudação e o botão "Continuar" (abre o último app), atalhos grandes coloridos e fileiras de apps. O item focado cresce e ganha borda e brilho na cor de destaque. |
 | **Detalhes em vinho** | Tema e cor de destaque Vinho por padrão. Há outros 5 temas (Noite estrelada, Aurora, Oceano, Crepúsculo, Floresta, Grafite) e 7 cores de destaque. |
-| **Foto no fundo** | A foto "Nós dois" vem no app, misturada ao tema de forma discreta (Discreta, Média ou Forte). Também dá para usar qualquer JPG ou PNG seu: coloque em `Pictures/Wallpapers` ou numa pasta `Wallpapers` no pendrive. |
+| **Foto no fundo** | A foto "Nós dois" vem no app, misturada ao tema de forma discreta (Discreta, Média ou Forte; vem em Média). Também dá para usar qualquer JPG ou PNG seu: coloque em `Pictures/Wallpapers` ou numa pasta `Wallpapers` no pendrive. |
 | **Imagem do projetor** | Brilho, contraste, saturação, matiz e temperatura de cor direto na tela inicial, sem root. |
 | **Tecla HDMI** | A tecla do controle sob o símbolo de transmitir (cast) abre a entrada HDMI. |
 | **Teclado do controle** | App separado e sem nenhuma permissão: digita só com as setas e o OK, tem setas para mover o cursor, `ç` e uma camada de acentos. |

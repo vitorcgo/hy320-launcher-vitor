@@ -52,7 +52,7 @@ class Prefs(context: Context) {
 
     /** Força da foto no fundo: 0 discreta, 1 média, 2 forte. */
     var photoIntensity: Int
-        get() = sp.getInt("photoIntensity", 0)
+        get() = sp.getInt("photoIntensity", 1)
         set(value) = sp.edit().putInt("photoIntensity", value).apply()
 
     var animations: Int
