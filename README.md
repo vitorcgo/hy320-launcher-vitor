@@ -177,6 +177,14 @@ Requisitos: JDK 17 e Android SDK (platform 34, build-tools 34).
 
 Para o instalador, coloque os dois na pasta `scripts/`; o do teclado precisa ter `teclado` ou `keyboard` no nome.
 
+### Testes
+
+```sh
+./gradlew :app:testDebugUnitTest
+```
+
+Rodam no computador, sem o projetor (Robolectric), numa tela de 1920x1080: abrir um app pelo OK, botão "Continuar", data em português, apps ocultos, menus (inclusive a volta do foco ao fechar), foco que não pula quando um app é instalado, teclas atrasadas descartadas, todos os temas e a foto do fundo. Com `SCREENSHOTS=1`, gravam as capturas em `app/build/screenshots/`. O GitHub roda os testes, os APKs e o lint a cada push.
+
 Sem um `keystore.properties` na raiz, a release é assinada com a sua chave de debug. Para usar uma chave própria, crie o arquivo:
 
 ```properties

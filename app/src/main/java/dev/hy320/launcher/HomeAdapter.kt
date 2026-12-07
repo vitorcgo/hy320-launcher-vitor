@@ -218,8 +218,16 @@ class HomeAdapter(
 
     inner class ShortcutsHolder(view: View) : RecyclerView.ViewHolder(view) {
         private val row = view as LinearLayout
+        private var boundKeys: List<String>? = null
 
         fun bind(entries: List<AppEntry>) {
+            // Mesmos atalhos: mantém os cartões (e o foco, se um deles estiver focado)
+            val keys = entries.map { it.key }
+            if (keys == boundKeys) {
+                for (i in 0 until row.childCount) row.getChildAt(i).invalidate()
+                return
+            }
+            boundKeys = keys
             row.removeAllViews()
             val inflater = LayoutInflater.from(itemView.context)
             for (entry in entries) {

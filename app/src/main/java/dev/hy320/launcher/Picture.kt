@@ -45,7 +45,7 @@ object Picture {
     private const val SET = 97
 
     private var service: Any? = null
-    private var parcelClass: Class<*>? = null
+    private lateinit var newParcel: java.lang.reflect.Constructor<*>
     private lateinit var transact: Method
     private lateinit var writeToken: Method
     private lateinit var writeInt: Method
@@ -77,7 +77,9 @@ object Picture {
                 verify = parcel.getMethod("verifySuccess")
                 readInt = parcel.getMethod("readInt32")
                 release = parcel.getMethod("release")
-                parcelClass = parcel
+                // Testa já aqui: se o firmware bloquear o HwParcel, o menu só avisa
+                newParcel = parcel.getDeclaredConstructor()
+                release.invoke(newParcel.newInstance())
                 service = found
                 true
             }
@@ -92,8 +94,8 @@ object Picture {
     @Synchronized
     fun get(id: Int, fallback: Int): Int {
         if (!connect()) return fallback
-        val request = parcelClass!!.getDeclaredConstructor().newInstance()
-        val reply = parcelClass!!.getDeclaredConstructor().newInstance()
+        val request = newParcel.newInstance()
+        val reply = newParcel.newInstance()
         return try {
             writeToken.invoke(request, IFACE)
             writeInt.invoke(request, id)
@@ -112,8 +114,8 @@ object Picture {
     @Synchronized
     fun set(id: Int, value: Int): Boolean {
         if (!connect()) return false
-        val request = parcelClass!!.getDeclaredConstructor().newInstance()
-        val reply = parcelClass!!.getDeclaredConstructor().newInstance()
+        val request = newParcel.newInstance()
+        val reply = newParcel.newInstance()
         return try {
             writeToken.invoke(request, IFACE)
             writeInt.invoke(request, id)

@@ -27,6 +27,7 @@ import dev.hy320.launcher.SideMenu.Row
 import dev.hy320.launcher.ui.Backdrop
 import dev.hy320.launcher.ui.Style
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 class MainActivity : Activity() {
 
@@ -55,12 +56,35 @@ class MainActivity : Activity() {
 
     // Recarrega a lista quando um app é instalado, removido ou atualizado
     private val packageReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = reload()
+        override fun onReceive(context: Context, intent: Intent) {
+            root.removeCallbacks(reloadSoon)
+            root.postDelayed(reloadSoon, RELOAD_DEBOUNCE_MS)
+        }
     }
+    private val reloadSoon = Runnable { reload() }
 
     // Pendrive (ou o armazenamento interno, no boot) montado: busca imagens novas
     private val mediaReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = importImages()
+    }
+
+    /**
+     * Trabalho fora da thread de tela; ignorado se o launcher já foi fechado.
+     * Um erro aqui (pendrive removido no meio, serviço do sistema reiniciando)
+     * só vai para o log: num launcher, travar vira tela preta em loop.
+     */
+    private fun background(task: () -> Unit) {
+        try {
+            loader.execute {
+                try {
+                    task()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Falha em tarefa de fundo", e)
+                }
+            }
+        } catch (e: RejectedExecutionException) {
+            Log.d(TAG, "Launcher fechado: tarefa ignorada")
+        }
     }
 
     private val wallpaperRender = Runnable { loadWallpaper() }
@@ -89,6 +113,10 @@ class MainActivity : Activity() {
         }
         grid.adapter = adapter
         grid.itemAnimator = null
+        // A lista ocupa a tela toda: mudar o conteúdo não muda o tamanho dela
+        grid.setHasFixedSize(true)
+        // Guarda mais cartões já montados ao rolar para cima e para baixo
+        grid.setItemViewCacheSize(24)
 
         registerReceiver(packageReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -166,6 +194,9 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         unregisterReceiver(packageReceiver)
         unregisterReceiver(mediaReceiver)
+        root.removeCallbacks(reloadSoon)
+        root.removeCallbacks(wallpaperRender)
+        root.removeCallbacks(wallpaperRetry)
         loader.shutdownNow()
         super.onDestroy()
     }
@@ -263,7 +294,7 @@ class MainActivity : Activity() {
         val h = metrics.heightPixels
         root.removeCallbacks(wallpaperRetry)
         if (!retrying) wallpaperRetries = WALLPAPER_RETRIES
-        loader.execute {
+        background {
             var image = Backdrop.render(applicationContext, theme, photo, intensity, w, h)
             // Imagem ainda ilegível (armazenamento montando no boot): mostra só o tema
             // por enquanto e tenta de novo daqui a pouco
@@ -271,7 +302,7 @@ class MainActivity : Activity() {
                 if (wallpaperRetries > 0) {
                     wallpaperRetries--
                     root.postDelayed(wallpaperRetry, WALLPAPER_RETRY_MS)
-                    if (retrying) return@execute
+                    if (retrying) return@background
                 }
                 image = Backdrop.render(applicationContext, theme, "", intensity, w, h)!!
             } else if (retrying) {
@@ -294,9 +325,9 @@ class MainActivity : Activity() {
 
     /** Copia imagens novas do pendrive e avisa quantas chegaram. */
     private fun importImages() {
-        loader.execute {
+        background {
             val copied = WallpaperImport.run(applicationContext)
-            if (copied == 0) return@execute
+            if (copied == 0) return@background
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 toast(getString(R.string.images_imported, copied))
@@ -331,7 +362,7 @@ class MainActivity : Activity() {
     // ---------- Dados ----------
 
     private fun reload() {
-        loader.execute {
+        background {
             val loadedApps = AppRepository.load(applicationContext)
             val loadedShortcuts = AppRepository.shortcuts(applicationContext)
             runOnUiThread {
@@ -394,7 +425,10 @@ class MainActivity : Activity() {
 
     // ---------- Foco ----------
 
-    private fun focusedEntry(): AppEntry? = currentFocus?.tag as? AppEntry
+    /** O mesmo que currentFocus, lido direto da árvore de telas. */
+    private fun focusedView(): View? = window.decorView.findFocus()
+
+    private fun focusedEntry(): AppEntry? = focusedView()?.tag as? AppEntry
 
     /**
      * Posição, na lista principal, da fileira que tem o foco. O mesmo app pode
@@ -402,7 +436,7 @@ class MainActivity : Activity() {
      * fileira diz qual deles era.
      */
     private fun focusedRow(): Int {
-        val focused = currentFocus ?: return -1
+        val focused = focusedView() ?: return -1
         val item = grid.findContainingItemView(focused) ?: return -1
         return grid.getChildAdapterPosition(item)
     }
@@ -744,6 +778,9 @@ class MainActivity : Activity() {
         const val SHELF_FAVORITES = "shelf:favorites"
         const val SHELF_RECENTS = "shelf:recents"
         const val HERO_CUSTOMIZE = "__hero_customize__"
+
+        // Instalar ou atualizar um app gera 2 ou 3 avisos seguidos
+        const val RELOAD_DEBOUNCE_MS = 400L
 
         /** Tecla "cast" do controle do HY320 (KEYCODE_UNKNOWN em outros firmwares). */
         val HDMI_KEY = KeyEvent.keyCodeFromString("KEYCODE_PRJ_FOCUS_DN")

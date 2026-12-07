@@ -20,8 +20,8 @@ android {
         minSdk = 30
         // targetSdk 30 = mesmo comportamento do Android 11 do projetor
         targetSdk = 30
-        versionCode = 18
-        versionName = "2.0"
+        versionCode = 19
+        versionName = "2.1"
     }
 
     buildFeatures {
@@ -60,9 +60,16 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    // Testes no computador, sem o projetor (Robolectric): ./gradlew :app:testDebugUnitTest
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
     // Única dependência: RecyclerView (grade com foco por D-pad, leve)
     implementation("androidx.recyclerview:recyclerview:1.3.2")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.12.2")
 }

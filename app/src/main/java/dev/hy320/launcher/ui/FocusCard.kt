@@ -73,6 +73,8 @@ open class FocusCard @JvmOverloads constructor(
     private var gradientShader: Shader? = null
     private var shaderWidth = 0
     private var shaderHeight = 0
+    private var shineShader: Shader? = null
+    private var shineRadius = -1f
 
     init {
         val a = context.obtainStyledAttributes(attrs, R.styleable.FocusCard)
@@ -149,9 +151,14 @@ open class FocusCard @JvmOverloads constructor(
         super.dispatchDraw(canvas)
 
         if (shine && h > 0) {
+            // Recria o degradê só se o raio mudar (nada de objetos novos a cada quadro)
+            if (shineShader == null || shineRadius != r) {
+                shineShader = LinearGradient(0f, 0f, 0f, r.coerceAtLeast(1f),
+                    0x40FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+                shineRadius = r
+            }
             shinePaint.strokeWidth = density
-            shinePaint.shader = LinearGradient(0f, 0f, 0f, r.coerceAtLeast(1f),
-                0x40FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+            shinePaint.shader = shineShader
             val inset = density / 2f
             rect.set(inset, inset, w - inset, h - inset)
             canvas.drawRoundRect(rect, r, r, shinePaint)
