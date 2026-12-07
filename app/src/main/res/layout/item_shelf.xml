@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fileira com título e uma linha de apps (Recentes, Favoritos) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:orientation="vertical"
+    android:paddingTop="10dp">
+
+    <TextView
+        android:id="@+id/shelfTitle"
+        style="@style/Text.Section"
+        android:layout_marginStart="8dp" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/shelfList"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false" />
+
+    <TextView
+        android:id="@+id/empty"
+        style="@style/Text.Secondary"
+        android:layout_width="match_parent"
+        android:layout_margin="8dp"
+        android:background="@drawable/empty_box"
+        android:gravity="center"
+        android:padding="20dp"
+        android:textSize="15sp"
+        android:visibility="gone" />
+</LinearLayout>

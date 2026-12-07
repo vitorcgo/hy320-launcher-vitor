@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Teclado do controle remoto. De propósito não há nada além do serviço de
+     teclado: nenhuma permissão, nenhuma tela, nenhum ícone na lista de apps. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Projetor não tem tela de toque -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+
+    <application
+        android:allowBackup="false"
+        android:label="@string/keyboard_label"
+        android:supportsRtl="true">
+
+        <service
+            android:name=".KeyboardService"
+            android:exported="true"
+            android:label="@string/keyboard_label"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+    </application>
+</manifest>

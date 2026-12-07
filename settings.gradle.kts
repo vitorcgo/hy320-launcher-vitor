@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "hy320-launcher"
-include(":app")
+include(":app", ":keyboard")

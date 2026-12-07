@@ -23,12 +23,10 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import dev.hy320.launcher.GlassMenu.Row
-import dev.hy320.launcher.glass.BoxBlur
-import dev.hy320.launcher.glass.Glass
-import dev.hy320.launcher.glass.Wallpapers
+import dev.hy320.launcher.SideMenu.Row
+import dev.hy320.launcher.ui.Backdrop
+import dev.hy320.launcher.ui.Style
 import java.util.concurrent.Executors
-import kotlin.math.max
 
 class MainActivity : Activity() {
 
@@ -36,21 +34,22 @@ class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var grid: RecyclerView
     private lateinit var adapter: HomeAdapter
-    private lateinit var menu: GlassMenu
+    private lateinit var menu: SideMenu
     private val loader = Executors.newSingleThreadExecutor()
 
     private var apps: List<AppEntry> = emptyList()
     private var shortcuts: List<AppEntry> = emptyList()
     private var firstLoad = true
 
-    /** Papel de parede em tamanho de tela (reaproveitado ao mudar só o desfoque). */
+    /** Fundo em tamanho de tela (a imagem anterior é liberada ao trocar). */
     @Volatile private var wallpaperFull: Bitmap? = null
 
     /** Um app foi aberto: reorganiza os Recentes quando o launcher sair da tela. */
     private var recentsChanged = false
 
-    /** Item que tinha foco antes de abrir um menu. */
+    /** Item que tinha foco antes de abrir um menu (e a fileira onde estava). */
     private var focusAfterMenu: String? = null
+    private var focusAfterMenuRow = -1
     private var menuBack: (() -> Unit)? = null
     private var menuTitle: String? = null
 
@@ -64,27 +63,20 @@ class MainActivity : Activity() {
         override fun onReceive(context: Context, intent: Intent) = importImages()
     }
 
-    private val wallpaperRender = Runnable { loadWallpaper(render = true) }
+    private val wallpaperRender = Runnable { loadWallpaper() }
 
     /** Tentativas restantes de ler a imagem do usuário enquanto o armazenamento monta. */
     @Volatile private var wallpaperRetries = WALLPAPER_RETRIES
-    private val wallpaperRetry = Runnable { loadWallpaper(render = true, retrying = true) }
-
-    /** Ao parar de rolar, realinha o desfoque do vidro com o fundo (uma vez). */
-    private val realignGlassOnIdle = object : RecyclerView.OnScrollListener() {
-        override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-            if (newState == RecyclerView.SCROLL_STATE_IDLE) Glass.invalidateTree(grid)
-        }
-    }
+    private val wallpaperRetry = Runnable { loadWallpaper(retrying = true) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         prefs = Prefs(this)
-        prefs.applyToGlass()
+        prefs.applyToStyle()
         root = findViewById(R.id.root)
-        menu = GlassMenu(findViewById(R.id.overlay), ::onMenuClosed)
+        menu = SideMenu(findViewById(R.id.overlay), ::onMenuClosed)
 
         adapter = HomeAdapter(::open, ::showAppOptions)
         adapter.tileSize = tileSizeFromPrefs()
@@ -97,7 +89,6 @@ class MainActivity : Activity() {
         }
         grid.adapter = adapter
         grid.itemAnimator = null
-        grid.addOnScrollListener(realignGlassOnIdle)
 
         registerReceiver(packageReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -106,7 +97,7 @@ class MainActivity : Activity() {
             addDataScheme("package")
         })
         registerReceiver(mediaReceiver, IntentFilter(Intent.ACTION_MEDIA_MOUNTED).apply { addDataScheme("file") })
-        loadWallpaper(render = true)
+        loadWallpaper()
         reload()
         importImages()
     }
@@ -139,6 +130,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         isResumedNow = true
+        // A saudação depende da hora do dia
+        adapter.items.indexOfFirst { it is HomeItem.Hero }.takeIf { it >= 0 }?.let(adapter::notifyItemChanged)
         KeyFilterService.onConnected = { scheduleFocusCheck(700) }
         scheduleFocusCheck(1500)
     }
@@ -230,6 +223,25 @@ class MainActivity : Activity() {
         return true
     }
 
+    /**
+     * Tecla do controle sob o símbolo de transmitir (cast). O firmware a chama
+     * de KEYCODE_PRJ_FOCUS_DN, com um código próprio (289), e em alguns
+     * aparelhos ela não faz nada. Aqui abre a entrada HDMI. O sistema fica com
+     * o "apertou", então a ação vai no "soltou". Num firmware sem essa tecla, o
+     * nome dá KEYCODE_UNKNOWN e nada muda. (Ideia do projeto ReHY320.)
+     */
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (HDMI_KEY != KeyEvent.KEYCODE_UNKNOWN && keyCode == HDMI_KEY && !menu.isOpen) {
+            val intent = AppRepository.hdmiIntent(packageManager)
+            if (intent != null) {
+                open(AppEntry(AppRepository.KEY_INPUTS, getString(R.string.inputs), null,
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), isShortcut = true))
+                return true
+            }
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
     /** Botão Menu do controle: opções do app focado (ou fecha o menu aberto). */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_MENU) {
@@ -239,48 +251,40 @@ class MainActivity : Activity() {
         return super.onKeyDown(keyCode, event)
     }
 
-    // ---------- Papel de parede e vidro ----------
+    // ---------- Fundo ----------
 
-    /**
-     * Gera o fundo e sua versão desfocada (1/8 da tela) fora da thread de tela.
-     * [render] = false reaproveita a imagem atual e só refaz o desfoque.
-     */
-    private fun loadWallpaper(render: Boolean, retrying: Boolean = false) {
-        val id = prefs.background
+    /** Desenha o fundo (tema + foto) fora da thread de tela e o põe na janela. */
+    private fun loadWallpaper(retrying: Boolean = false) {
         val theme = prefs.theme
-        val radius = BLUR_RADIUS[prefs.blur.coerceIn(0, 2)]
+        val photo = prefs.wallpaper
+        val intensity = prefs.photoIntensity
         val metrics = resources.displayMetrics
         val w = metrics.widthPixels
         val h = metrics.heightPixels
-        val cached = if (render) null else wallpaperFull
         root.removeCallbacks(wallpaperRetry)
         if (!retrying) wallpaperRetries = WALLPAPER_RETRIES
         loader.execute {
-            val image = cached ?: Wallpapers.render(id, w, h)
-            // Imagem ainda ilegível (armazenamento montando no boot): mostra o fundo
-            // padrão por enquanto e tenta de novo daqui a pouco
-            if (image == null && wallpaperRetries > 0) {
-                wallpaperRetries--
-                root.postDelayed(wallpaperRetry, WALLPAPER_RETRY_MS)
-                if (retrying) return@execute
+            var image = Backdrop.render(applicationContext, theme, photo, intensity, w, h)
+            // Imagem ainda ilegível (armazenamento montando no boot): mostra só o tema
+            // por enquanto e tenta de novo daqui a pouco
+            if (image == null) {
+                if (wallpaperRetries > 0) {
+                    wallpaperRetries--
+                    root.postDelayed(wallpaperRetry, WALLPAPER_RETRY_MS)
+                    if (retrying) return@execute
+                }
+                image = Backdrop.render(applicationContext, theme, "", intensity, w, h)!!
+            } else if (retrying) {
+                Log.i(TAG, "Imagem de fundo carregada após o armazenamento montar")
             }
-            val full = image ?: Wallpapers.render(theme, w, h)!!
-            if (retrying && image != null) Log.i(TAG, "Imagem de fundo carregada após o armazenamento montar")
-            val small = Bitmap.createScaledBitmap(full, max(1, w / 8), max(1, h / 8), true)
-            val blurred = BoxBlur.blur(small, radius)
-            small.recycle()
+            val full = image
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 val previous = wallpaperFull
                 wallpaperFull = full
                 // Fundo da própria janela: evita pintar a tela inteira duas vezes por quadro
                 window.setBackgroundDrawable(BitmapDrawable(resources, full).apply { isFilterBitmap = true })
-                Glass.blurred = blurred
-                Glass.screenWidth = if (root.width > 0) root.width else w
-                Glass.screenHeight = if (root.height > 0) root.height else h
-                Glass.changed(root)
-                // Libera a imagem anterior (e sua textura na GPU) quando a tela já usa a nova.
-                // Sem isso, cada troca de fundo deixava ~4–8 MB presos até o coletor passar.
+                // Libera a imagem anterior (e sua textura na GPU) quando a tela já usa a nova
                 if (previous != null && previous !== full) {
                     root.postDelayed({ if (wallpaperFull !== previous) previous.recycle() }, 1000)
                 }
@@ -303,9 +307,14 @@ class MainActivity : Activity() {
 
     /** Aplica ajustes visuais na hora (prévia ao vivo atrás do menu). */
     private fun applyStyle() {
-        prefs.applyToGlass()
-        Glass.changed(root)
+        prefs.applyToStyle()
         adapter.notifyDataSetChanged()
+    }
+
+    /** Refaz o fundo quando o usuário para de trocar a opção (evita trabalho a cada tecla). */
+    private fun renderWallpaperSoon() {
+        root.removeCallbacks(wallpaperRender)
+        root.postDelayed(wallpaperRender, 250)
     }
 
     private fun tileSizeFromPrefs() = TileSize.values()[prefs.iconSize.coerceIn(0, TileSize.values().size - 1)]
@@ -317,7 +326,6 @@ class MainActivity : Activity() {
         adapter.tileSize = size
         (grid.layoutManager as GridLayoutManager).spanCount = size.columns
         grid.adapter = adapter
-        afterLayout { Glass.invalidateTree(grid) }
     }
 
     // ---------- Dados ----------
@@ -331,38 +339,38 @@ class MainActivity : Activity() {
                 apps = loadedApps
                 shortcuts = loadedShortcuts
                 val focusedKey = focusedEntry()?.key
+                val focusedRow = focusedRow()
                 rebuild()
                 when {
                     firstLoad -> focusDefault()
-                    focusedKey != null && !menu.isOpen -> focusKey(focusedKey)
+                    focusedKey != null && !menu.isOpen -> focusKey(focusedKey, focusedRow)
                 }
                 firstLoad = false
             }
         }
     }
 
-    /** Monta a página: barra superior, favoritos, recentes e grade de apps. */
+    /** Monta a página: topo, destaque, atalhos, fileiras e a grade de apps. */
     private fun rebuild() {
         val byKey = apps.associateBy { it.key }
         val hidden = prefs.hidden
         val favorites = prefs.favorites.mapNotNull { byKey[it] }
         val favoriteKeys = favorites.map { it.key }.toSet()
         val others = apps.filter { it.key !in favoriteKeys && it.key !in hidden }
+        val recents = prefs.recents.filter { it !in hidden }.mapNotNull { byKey[it] }
 
-        val items = mutableListOf<HomeItem>(HomeItem.Top(shortcuts))
-        // Prateleira de favoritos desligada: os favoritos vêm primeiro na grade, na ordem escolhida
+        val items = mutableListOf<HomeItem>(HomeItem.Top, HomeItem.Hero(heroPrimary(recents), heroSecondary()))
+        if (shortcuts.isNotEmpty()) items += HomeItem.Shortcuts(shortcuts)
+        if (prefs.showRecents && recents.isNotEmpty()) {
+            items += HomeItem.Shelf(SHELF_RECENTS, getString(R.string.section_recents), recents)
+        }
+        // Fileira de favoritos desligada: os favoritos vêm primeiro na grade, na ordem escolhida
         val gridApps = if (prefs.showFavorites) {
             items += HomeItem.Shelf(SHELF_FAVORITES, getString(R.string.section_favorites), favorites,
                 emptyHint = getString(R.string.dock_empty))
             others
         } else {
             favorites + others
-        }
-        if (prefs.showRecents) {
-            val recents = prefs.recents.filter { it !in hidden }.mapNotNull { byKey[it] }
-            if (recents.isNotEmpty()) {
-                items += HomeItem.Shelf(SHELF_RECENTS, getString(R.string.section_recents), recents)
-            }
         }
         if (gridApps.isNotEmpty()) {
             items += HomeItem.Header(getString(R.string.section_apps))
@@ -371,34 +379,62 @@ class MainActivity : Activity() {
         adapter.submit(items)
     }
 
+    /** Botão principal do destaque: continuar o último app, ou ir para a lista de apps. */
+    private fun heroPrimary(recents: List<AppEntry>): AppEntry {
+        val last = recents.firstOrNull()
+        return if (last != null) {
+            last.copy(label = getString(R.string.hero_continue, last.label))
+        } else {
+            AppEntry(AppRepository.KEY_ALL_APPS, getString(R.string.hero_all_apps), null, null, isShortcut = true)
+        }
+    }
+
+    private fun heroSecondary() =
+        AppEntry(HERO_CUSTOMIZE, getString(R.string.hero_customize), null, null, isShortcut = true)
+
     // ---------- Foco ----------
 
     private fun focusedEntry(): AppEntry? = currentFocus?.tag as? AppEntry
 
-    /** Primeiro favorito; sem favoritos, o primeiro app da grade. */
+    /**
+     * Posição, na lista principal, da fileira que tem o foco. O mesmo app pode
+     * estar no botão "Continuar", na fileira de Recentes e na grade: a
+     * fileira diz qual deles era.
+     */
+    private fun focusedRow(): Int {
+        val focused = currentFocus ?: return -1
+        val item = grid.findContainingItemView(focused) ?: return -1
+        return grid.getChildAdapterPosition(item)
+    }
+
+    /** O botão principal do destaque, no alto da tela. */
     private fun focusDefault() {
-        val key = adapter.items.firstNotNullOfOrNull {
-            when (it) {
-                is HomeItem.Shelf -> it.entries.firstOrNull()?.key
-                is HomeItem.Tile -> it.entry.key
-                else -> null
-            }
-        } ?: return
+        val hero = adapter.items.firstOrNull { it is HomeItem.Hero } as? HomeItem.Hero ?: return
         grid.scrollToPosition(0)
+        focusKey(hero.primary.key)
+    }
+
+    /** O primeiro app da grade (botão "Ver aplicativos"). */
+    private fun focusFirstApp() {
+        val key = adapter.items.firstNotNullOfOrNull { (it as? HomeItem.Tile)?.entry?.key } ?: return
         focusKey(key)
     }
 
-    /** Dá foco ao item com esta chave, esperando a lista terminar de se montar. */
-    private fun focusKey(key: String, retry: Boolean = true) {
+    /**
+     * Dá foco ao item com esta chave, esperando a lista terminar de se montar.
+     * [row]: procura primeiro nessa fileira (o mesmo app pode aparecer em mais de uma).
+     */
+    private fun focusKey(key: String, row: Int = -1, retry: Boolean = true) {
         afterLayout {
-            val view = findTile(grid, key)
+            val inRow = row.takeIf { it >= 0 }?.let { grid.findViewHolderForAdapterPosition(it)?.itemView }
+            val view = inRow?.let { findTile(it, key) } ?: if (row >= 0 && retry) null else findTile(grid, key)
             if (view != null) {
                 view.requestFocus()
             } else if (retry) {
-                val pos = adapter.positionOf(key)
+                val pos = row.takeIf { it >= 0 && it < adapter.itemCount } ?: adapter.positionOf(key)
                 if (pos >= 0) {
                     grid.scrollToPosition(pos)
-                    focusKey(key, retry = false)
+                    focusKey(key, row, retry = false)
                 }
             }
         }
@@ -428,9 +464,10 @@ class MainActivity : Activity() {
     // ---------- Ações ----------
 
     private fun open(entry: AppEntry) {
-        if (entry.key == AppRepository.KEY_CUSTOMIZE) {
-            showCustomize()
-            return
+        when (entry.key) {
+            AppRepository.KEY_CUSTOMIZE, HERO_CUSTOMIZE -> return showCustomize()
+            AppRepository.KEY_PICTURE -> return showPicture()
+            AppRepository.KEY_ALL_APPS -> return focusFirstApp()
         }
         val intent = entry.intent ?: return
         try {
@@ -451,6 +488,7 @@ class MainActivity : Activity() {
     private fun openMenu(title: String, rows: List<Row>, focusIndex: Int = 0, back: (() -> Unit)? = null) {
         if (!menu.isOpen) {
             focusAfterMenu = focusedEntry()?.key
+            focusAfterMenuRow = focusedRow()
             grid.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         }
         menuBack = back
@@ -461,11 +499,13 @@ class MainActivity : Activity() {
     private fun onMenuClosed() {
         menuBack = null
         grid.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-        focusAfterMenu?.let { focusKey(it) } ?: focusDefault()
+        focusAfterMenu?.let { focusKey(it, focusAfterMenuRow) } ?: focusDefault()
     }
 
-    private fun showAppOptions(entry: AppEntry) {
-        if (entry.isShortcut) return
+    private fun showAppOptions(focused: AppEntry) {
+        if (focused.isShortcut) return
+        // O botão "Continuar" do destaque leva outro nome: usa o do app
+        val entry = apps.firstOrNull { it.key == focused.key } ?: focused
         val pkg = entry.key
         val favorites = prefs.favorites
         val rows = mutableListOf<Row>()
@@ -497,102 +537,116 @@ class MainActivity : Activity() {
         openMenu(entry.label, rows)
     }
 
+    /** Linha do Personalizar que estava em foco ao entrar num submenu (para voltar a ela). */
+    private var customizeIndex = 0
+
     private fun showCustomize(focusIndex: Int = 0) {
         importImages()
-        // Tema: cor do vidro com qualquer fundo; sem imagem própria, também o fundo
-        val themes = Wallpapers.themes()
+        val themes = Backdrop.themes()
         val themeIndex = themes.indexOfFirst { it.id == prefs.theme }.coerceAtLeast(0)
-        val levels = listOf(getString(R.string.level_low), getString(R.string.level_medium), getString(R.string.level_high))
-        val rows = listOf(
-            Row.Choice(getString(R.string.set_theme), themes.map { it.name }, themeIndex) {
-                prefs.theme = themes[it].id
-                applyStyle()
-                if (!prefs.hasOwnImage) {
-                    // Espera o usuário parar de trocar antes de gerar o fundo
-                    root.removeCallbacks(wallpaperRender)
-                    root.postDelayed(wallpaperRender, 250)
-                }
-            },
-            Row.Choice(getString(R.string.set_transparency), (0..10).map { "${it * 10}%" }, prefs.transparency / 10) {
-                prefs.transparency = it * 10
-                applyStyle()
-            },
-            Row.Choice(getString(R.string.set_blur), levels, prefs.blur) {
-                prefs.blur = it
-                loadWallpaper(render = false)
-            },
-            Row.Choice(
-                getString(R.string.set_reflections),
-                listOf(getString(R.string.refl_off), getString(R.string.refl_soft), getString(R.string.refl_strong)),
-                prefs.reflections,
-            ) {
-                prefs.reflections = it
-                applyStyle()
-            },
-            Row.Choice(
-                getString(R.string.set_animations),
-                listOf(getString(R.string.anim_off), getString(R.string.anim_reduced), getString(R.string.anim_full)),
-                prefs.animations,
-            ) {
-                prefs.animations = it
-                applyStyle()
-            },
-            Row.Choice(
-                getString(R.string.set_accent),
-                Glass.accents.map { it.name },
-                Glass.accents.indexOf(Glass.accent(prefs.accent)),
-            ) {
-                prefs.accent = Glass.accents[it].id
-                applyStyle()
-            },
-            Row.Choice(
-                getString(R.string.set_light_mode),
-                listOf(getString(R.string.off), getString(R.string.on)),
-                if (prefs.lightMode) 1 else 0,
-            ) {
-                prefs.lightMode = it == 1
-                applyStyle()
-            },
-            Row.Choice(
-                getString(R.string.set_icon_size),
-                listOf(
-                    getString(R.string.size_large), getString(R.string.size_medium),
-                    getString(R.string.size_small), getString(R.string.size_minimum),
-                ),
-                prefs.iconSize,
-            ) {
-                prefs.iconSize = it
-                applyTileSize()
-            },
-            Row.Choice(
-                getString(R.string.set_show_favorites),
-                listOf(getString(R.string.off), getString(R.string.on)),
-                if (prefs.showFavorites) 1 else 0,
-            ) {
-                prefs.showFavorites = it == 1
-                rebuild()
-            },
-            Row.Choice(
-                getString(R.string.set_show_recents),
-                listOf(getString(R.string.off), getString(R.string.on)),
-                if (prefs.showRecents) 1 else 0,
-            ) {
-                prefs.showRecents = it == 1
-                rebuild()
-            },
-            Row.Choice(
-                getString(R.string.set_filter),
-                listOf(getString(R.string.off), getString(R.string.on)),
-                if (prefs.filterEnabled) 1 else 0,
-            ) {
-                prefs.filterEnabled = it == 1
-                FilterGuard.sync(this)
-            },
-            Row.Action("${getString(R.string.set_hidden)} (${prefs.hidden.size})", closeAfter = false) { showHidden() },
-            Row.Action(getString(R.string.set_own_images), closeAfter = false) { showOwnImages() },
-            Row.Action(getString(R.string.set_about), closeAfter = false) { showAbout() },
-        )
+        val offOn = listOf(getString(R.string.off), getString(R.string.on))
+        val rows = mutableListOf<Row>()
+        // Submenus guardam a posição da própria linha para o "Voltar"
+        fun submenu(label: String, show: () -> Unit) {
+            val index = rows.size
+            rows += Row.Action(label, closeAfter = false) {
+                customizeIndex = index
+                show()
+            }
+        }
+        rows += Row.Choice(getString(R.string.set_theme), themes.map { it.name }, themeIndex) {
+            prefs.theme = themes[it].id
+            applyStyle()
+            renderWallpaperSoon()
+        }
+        submenu(getString(R.string.set_own_images)) { showOwnImages() }
+        rows += Row.Choice(
+            getString(R.string.set_photo_intensity),
+            listOf(getString(R.string.intensity_low), getString(R.string.intensity_medium), getString(R.string.intensity_high)),
+            prefs.photoIntensity,
+        ) {
+            prefs.photoIntensity = it
+            renderWallpaperSoon()
+        }
+        rows += Row.Choice(getString(R.string.set_accent), Style.accents.map { it.name },
+            Style.accents.indexOf(Style.accent(prefs.accent))) {
+            prefs.accent = Style.accents[it].id
+            applyStyle()
+        }
+        rows += Row.Choice(
+            getString(R.string.set_animations),
+            listOf(getString(R.string.anim_off), getString(R.string.anim_reduced), getString(R.string.anim_full)),
+            prefs.animations,
+        ) {
+            prefs.animations = it
+            applyStyle()
+        }
+        rows += Row.Choice(
+            getString(R.string.set_icon_size),
+            listOf(getString(R.string.size_large), getString(R.string.size_medium),
+                getString(R.string.size_small), getString(R.string.size_minimum)),
+            prefs.iconSize,
+        ) {
+            prefs.iconSize = it
+            applyTileSize()
+        }
+        rows += Row.Choice(getString(R.string.set_show_recents), offOn, if (prefs.showRecents) 1 else 0) {
+            prefs.showRecents = it == 1
+            rebuild()
+        }
+        rows += Row.Choice(getString(R.string.set_show_favorites), offOn, if (prefs.showFavorites) 1 else 0) {
+            prefs.showFavorites = it == 1
+            rebuild()
+        }
+        rows += Row.Choice(getString(R.string.set_filter), offOn, if (prefs.filterEnabled) 1 else 0) {
+            prefs.filterEnabled = it == 1
+            FilterGuard.sync(this)
+        }
+        submenu(getString(R.string.picture)) { showPicture(fromCustomize = true) }
+        submenu("${getString(R.string.set_hidden)} (${prefs.hidden.size})") { showHidden() }
+        submenu(getString(R.string.set_about)) { showAbout() }
         openMenu(getString(R.string.customize), rows, focusIndex)
+    }
+
+    private fun backToCustomize() = showCustomize(customizeIndex)
+
+    /**
+     * Brilho, contraste, saturação, matiz e temperatura de cor do projetor.
+     * Cada mudança vale na hora. Sem o serviço de imagem, avisa.
+     */
+    private fun showPicture(fromCustomize: Boolean = false) {
+        val back: (() -> Unit)? = if (fromCustomize) ::backToCustomize else null
+        val rows = mutableListOf<Row>()
+        if (!Picture.available) {
+            rows += Row.Info(getString(R.string.picture_unavailable))
+        } else {
+            val levels = (0..100 step 5).toList()
+            fun level(label: Int, id: Int) {
+                val current = Picture.get(id, Picture.DEFAULT_LEVEL).coerceIn(0, 100)
+                rows += Row.Choice(getString(label), levels.map { "$it" }, levels.indexOf(current - current % 5)) {
+                    Picture.set(id, levels[it])
+                }
+            }
+            level(R.string.picture_brightness, Picture.BRIGHTNESS)
+            level(R.string.picture_contrast, Picture.CONTRAST)
+            level(R.string.picture_saturation, Picture.SATURATION)
+            level(R.string.picture_hue, Picture.HUE)
+            val temps = listOf(getString(R.string.temp_0), getString(R.string.temp_1), getString(R.string.temp_2))
+            val temp = Picture.get(Picture.COLOUR_TEMPERATURE, Picture.DEFAULT_TEMPERATURE)
+                .coerceIn(0, Picture.MOST_TEMPERATURE)
+            rows += Row.Choice(getString(R.string.picture_temperature), temps, temp) {
+                Picture.set(Picture.COLOUR_TEMPERATURE, it.coerceAtMost(Picture.MOST_TEMPERATURE))
+            }
+            rows += Row.Action(getString(R.string.picture_reset), closeAfter = false) {
+                for (id in listOf(Picture.BRIGHTNESS, Picture.CONTRAST, Picture.SATURATION, Picture.HUE)) {
+                    Picture.set(id, Picture.DEFAULT_LEVEL)
+                }
+                Picture.set(Picture.COLOUR_TEMPERATURE, Picture.DEFAULT_TEMPERATURE)
+                showPicture(fromCustomize)
+            }
+        }
+        if (back != null) rows += Row.Action(getString(R.string.back), closeAfter = false) { back() }
+        openMenu(getString(R.string.picture), rows, back = back)
     }
 
     private fun showHidden() {
@@ -606,48 +660,43 @@ class MainActivity : Activity() {
                 showHidden()
             }
         }
-        rows += Row.Action(getString(R.string.back), closeAfter = false) { showCustomize(INDEX_HIDDEN) }
-        openMenu(getString(R.string.set_hidden), rows, back = { showCustomize(INDEX_HIDDEN) })
+        rows += Row.Action(getString(R.string.back), closeAfter = false) { backToCustomize() }
+        openMenu(getString(R.string.set_hidden), rows, back = ::backToCustomize)
     }
 
     /**
-     * Lista das imagens do usuário: OK aplica como fundo (✓ marca a atual).
-     * A lista é lida na hora, então imagens novas aparecem sozinhas.
+     * Fundos: a foto do casal, só o tema ou as imagens do usuário. OK aplica
+     * (✓ marca o atual). A lista é lida na hora, então imagens novas aparecem sozinhas.
      */
     private fun showOwnImages() {
         // Pega imagens postas no pendrive depois de conectado (ao copiar, a lista se refaz)
         importImages()
         val granted = checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-        val images = Wallpapers.userImages(this)
+        val images = Backdrop.userImages(this)
+        val current = prefs.wallpaper
         val rows = mutableListOf<Row>()
+        fun choice(label: String, id: String) {
+            val mark = if (id == current) "✓  " else ""
+            rows += Row.Action("$mark$label", closeAfter = false) {
+                prefs.wallpaper = id
+                loadWallpaper()
+                showOwnImages()
+            }
+        }
+        choice(getString(R.string.images_couple), Backdrop.COUPLE_PHOTO)
+        choice(getString(R.string.images_off), "")
         if (!granted) {
             rows += Row.Action(getString(R.string.images_permission), closeAfter = false) {
                 requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), REQUEST_IMAGES)
             }
         }
-        val current = prefs.wallpaper
-        // Sem imagem: volta ao fundo de cores do tema
-        val noneMark = if (!prefs.hasOwnImage) "✓  " else ""
-        rows += Row.Action("$noneMark${getString(R.string.images_off)}", closeAfter = false) {
-            prefs.wallpaper = ""
-            loadWallpaper(render = true)
-            showOwnImages()
-        }
         if (images.isEmpty()) rows += Row.Info(getString(R.string.images_none))
-        images.forEach { image ->
-            val mark = if (image.id == current) "✓  " else ""
-            rows += Row.Action("$mark${image.name}", closeAfter = false) {
-                prefs.wallpaper = image.id
-                loadWallpaper(render = true)
-                showOwnImages()
-            }
-        }
+        images.forEach { choice(it.name, it.id) }
         rows += Row.Action(getString(R.string.images_help), closeAfter = false) { showImagesHelp() }
-        rows += Row.Action(getString(R.string.back), closeAfter = false) { showCustomize(INDEX_IMAGES) }
-        // Foco na imagem em uso (ou na primeira)
-        val focus = rows.indexOfFirst { it is Row.Action && it.label.startsWith("✓") }
-            .takeIf { it >= 0 } ?: 0
-        openMenu(getString(R.string.set_own_images), rows, focus, back = { showCustomize(INDEX_IMAGES) })
+        rows += Row.Action(getString(R.string.back), closeAfter = false) { backToCustomize() }
+        // Foco na opção em uso
+        val focus = rows.indexOfFirst { it is Row.Action && it.label.startsWith("✓") }.takeIf { it >= 0 } ?: 0
+        openMenu(getString(R.string.set_own_images), rows, focus, back = ::backToCustomize)
     }
 
     private fun showImagesHelp() {
@@ -672,9 +721,10 @@ class MainActivity : Activity() {
             Row.Info(getString(R.string.about_version, BuildConfig.VERSION_NAME)),
             Row.Info(getString(R.string.about_filter,
                 getString(if (filterOn) R.string.filter_on else R.string.filter_off))),
-            Row.Action(getString(R.string.back), closeAfter = false) { showCustomize(INDEX_ABOUT) },
+            Row.Info(getString(R.string.about_credits)),
+            Row.Action(getString(R.string.back), closeAfter = false) { backToCustomize() },
         )
-        openMenu(getString(R.string.set_about), rows, back = { showCustomize(INDEX_ABOUT) })
+        openMenu(getString(R.string.set_about), rows, back = ::backToCustomize)
     }
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
@@ -693,14 +743,10 @@ class MainActivity : Activity() {
         const val REQUEST_IMAGES = 1
         const val SHELF_FAVORITES = "shelf:favorites"
         const val SHELF_RECENTS = "shelf:recents"
+        const val HERO_CUSTOMIZE = "__hero_customize__"
 
-        /** Raio do desfoque na imagem reduzida (baixo, médio, alto). */
-        val BLUR_RADIUS = intArrayOf(2, 4, 7)
-
-        // Posição das linhas no menu Personalizar (para voltar ao mesmo lugar)
-        const val INDEX_HIDDEN = 11
-        const val INDEX_IMAGES = 12
-        const val INDEX_ABOUT = 13
+        /** Tecla "cast" do controle do HY320 (KEYCODE_UNKNOWN em outros firmwares). */
+        val HDMI_KEY = KeyEvent.keyCodeFromString("KEYCODE_PRJ_FOCUS_DN")
 
         // Imagem do usuário ilegível no boot: tenta a cada 2 s por até 1 min
         const val WALLPAPER_RETRIES = 30

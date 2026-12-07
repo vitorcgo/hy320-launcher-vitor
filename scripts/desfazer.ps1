@@ -8,6 +8,7 @@
 $ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Pkg = 'dev.hy320.launcher'
+$Kbd = 'dev.hy320.keyboard'
 $StateFile = Join-Path $Here 'alteracoes.txt'
 
 function Find-Adb {
@@ -26,6 +27,12 @@ function Ask([string]$question) {
 
 function Adb { & $script:AdbExe -s $script:Device @args }
 function Shell([string]$command) { (Adb shell $command | Out-String).Trim() }
+
+# Volta uma configuração; "null" (não existia) apaga a chave
+function Restore-Setting([string]$ns, [string]$key, [string]$value) {
+    if (-not $value -or $value -eq 'null') { Shell "settings delete $ns $key" | Out-Null }
+    else { Shell "settings put $ns $key $value" | Out-Null }
+}
 
 $AdbExe = Find-Adb
 Write-Host ''
@@ -59,7 +66,9 @@ if (Test-Path $StateFile) {
     $disabledApps = (Shell 'pm list packages -d') -split "`n" |
         ForEach-Object { $_.Trim() -replace '^package:', '' } |
         Where-Object { $_ -in 'com.htc.eventuploadservice', 'android.rockchip.update.service',
-            'com.htc.htcotaupdate', 'com.htc.storeos', 'com.htc.htclauncherhighenglishd08' }
+            'com.htc.htcotaupdate', 'com.htc.storeos', 'com.htc.htclauncherhighenglishd08',
+            'com.softwinner.dragonbox', 'com.softwinner.agingdragonbox', 'com.softwinner.dragonatt',
+            'com.android.printspooler' }
 }
 
 foreach ($app in $disabledApps) {
@@ -74,6 +83,30 @@ if ((Shell 'settings get global hdmi_control_enabled') -ne $original['hdmi_contr
 if ((Shell 'getprop persist.sys.usb0device') -ne $original['persist.sys.usb0device'] -and
     (Ask 'Voltar a porta USB ao modo de fábrica? (pendrives deixam de funcionar)')) {
     Shell "setprop persist.sys.usb0device $($original['persist.sys.usb0device'])" | Out-Null
+}
+if ($original.ContainsKey('window_animation_scale') -and (Ask 'Voltar a velocidade original das animações?')) {
+    foreach ($key in 'window_animation_scale', 'transition_animation_scale', 'animator_duration_scale') {
+        Restore-Setting global $key $original[$key]
+    }
+}
+if ($original.ContainsKey('wifi_verbose_logging_enabled') -and (Ask 'Religar o log detalhado do Wi-Fi?')) {
+    Shell 'cmd wifi set-verbose-logging enabled' | Out-Null
+}
+if ($original.ContainsKey('bluetooth_on') -and (Ask 'Fazer o Bluetooth voltar a iniciar ligado?')) {
+    Restore-Setting global bluetooth_on $original['bluetooth_on']
+}
+if ((Shell 'settings get global private_dns_mode') -eq 'hostname' -and (Ask 'Desligar o bloqueio de anúncios (DNS privado)?')) {
+    Restore-Setting global private_dns_mode $original['private_dns_mode']
+    Restore-Setting global private_dns_specifier $original['private_dns_specifier']
+    Restore-Setting global ntp_server $original['ntp_server']
+}
+if ((Shell 'pm list packages') -match [regex]::Escape("package:$Kbd") -and (Ask 'Remover o Teclado do controle?')) {
+    $ime = $original['default_input_method']
+    if ($ime -and $ime -ne 'null') { Shell "ime set $ime" | Out-Null }
+    Adb uninstall $Kbd | Out-Host
+}
+if ($original.ContainsKey('compiled') -and (Ask 'Desfazer a compilação nativa dos apps? (o sistema volta a compilar aos poucos)')) {
+    Write-Host (Shell 'cmd package compile --reset -a')
 }
 if ((Shell 'pm list packages') -match [regex]::Escape("package:$Pkg") -and (Ask 'Remover o launcher e voltar à tela inicial original?')) {
     Shell "cmd package set-home-activity $($original['home'])" | Out-Null

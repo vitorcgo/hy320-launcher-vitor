@@ -22,7 +22,14 @@ data class AppEntry(
 /** Lê os apps instalados que podem ser abertos e monta os atalhos do sistema. */
 object AppRepository {
 
+    const val KEY_SETTINGS = "__settings__"
+    const val KEY_WIFI = "__wifi__"
+    const val KEY_BLUETOOTH = "__bluetooth__"
+    const val KEY_INPUTS = "__inputs__"
+    // Ações internas do launcher (sem intent)
+    const val KEY_PICTURE = "__picture__"
     const val KEY_CUSTOMIZE = "__customize__"
+    const val KEY_ALL_APPS = "__apps__"
 
     fun load(context: Context): List<AppEntry> {
         val pm = context.packageManager
@@ -45,7 +52,7 @@ object AppRepository {
         return byPackage.values.sortedWith { a, b -> collator.compare(a.label, b.label) }
     }
 
-    /** Atalhos fixos da linha "Sistema". Só inclui os que existem neste aparelho. */
+    /** Atalhos fixos da fileira do topo. Só inclui os que existem neste aparelho. */
     fun shortcuts(context: Context): List<AppEntry> {
         val pm = context.packageManager
         fun shortcut(key: String, labelRes: Int, iconRes: Int, intent: Intent?): AppEntry? {
@@ -57,17 +64,36 @@ object AppRepository {
             return AppEntry(key, context.getString(labelRes), context.getDrawable(iconRes), intent, isShortcut = true)
         }
         return listOfNotNull(
-            shortcut("__settings__", R.string.settings, R.drawable.ic_settings, Intent(Settings.ACTION_SETTINGS)),
-            shortcut("__wifi__", R.string.wifi, R.drawable.ic_wifi, Intent(Settings.ACTION_WIFI_SETTINGS)),
-            shortcut("__bluetooth__", R.string.bluetooth, R.drawable.ic_bluetooth, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)),
-            // Seletor de entradas do fabricante (Allwinner/Softwinner)
-            shortcut("__inputs__", R.string.inputs, R.drawable.ic_input,
-                Intent(Intent.ACTION_MAIN).setComponent(ComponentName(INPUTS_PKG, "$INPUTS_PKG.MainActivity"))),
+            shortcut(KEY_SETTINGS, R.string.settings, R.drawable.ic_settings, Intent(Settings.ACTION_SETTINGS)),
+            shortcut(KEY_WIFI, R.string.wifi, R.drawable.ic_wifi, Intent(Settings.ACTION_WIFI_SETTINGS)),
+            shortcut(KEY_BLUETOOTH, R.string.bluetooth, R.drawable.ic_bluetooth, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)),
+            shortcut(KEY_INPUTS, R.string.inputs, R.drawable.ic_input, hdmiIntent(pm)),
+            shortcut(KEY_PICTURE, R.string.picture, R.drawable.ic_picture, null),
             shortcut(KEY_CUSTOMIZE, R.string.customize, R.drawable.ic_customize, null),
         )
     }
 
-    private const val INPUTS_PKG = "com.softwinner.awsource"
+    /**
+     * Seletor de entradas (HDMI) do fabricante. Cada placa Allwinner usa um
+     * nome; o primeiro que existir neste aparelho vence.
+     */
+    fun hdmiIntent(pm: PackageManager): Intent? {
+        for ((pkg, activity) in HDMI_CANDIDATES) {
+            val intent = Intent(Intent.ACTION_MAIN).setComponent(ComponentName(pkg, activity))
+            val ri = pm.resolveActivity(intent, 0)
+            if (ri != null && ri.activityInfo.exported) return intent
+        }
+        for ((pkg, _) in HDMI_CANDIDATES) {
+            pm.getLaunchIntentForPackage(pkg)?.let { return it }
+        }
+        return null
+    }
+
+    private val HDMI_CANDIDATES = listOf(
+        "com.softwinner.awsource" to "com.softwinner.awsource.MainActivity",
+        "com.softwinner.awlivetv" to "com.softwinner.awlivetv.MainActivity",
+        "com.softwinner.vis" to "com.softwinner.vis.VideoInputActivity",
+    )
 
     private fun query(pm: PackageManager, category: String): List<ResolveInfo> =
         pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(category), 0)

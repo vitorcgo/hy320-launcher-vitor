@@ -1,8 +1,8 @@
 package dev.hy320.launcher
 
 import android.content.Context
-import dev.hy320.launcher.glass.Glass
-import dev.hy320.launcher.glass.Wallpapers
+import dev.hy320.launcher.ui.Backdrop
+import dev.hy320.launcher.ui.Style
 
 /** Preferências do usuário, guardadas localmente no projetor. */
 class Prefs(context: Context) {
@@ -27,62 +27,54 @@ class Prefs(context: Context) {
         get() = sp.getStringSet(KEY_HIDDEN, emptySet())!!.toSet()
         set(value) = sp.edit().putStringSet(KEY_HIDDEN, value).apply()
 
-    /** Imagem própria de fundo ("file:..."); vazio = fundo de cores do tema. */
+    /**
+     * Foto do fundo: a foto do casal que vem no app ([Backdrop.COUPLE_PHOTO]),
+     * uma imagem do usuário ("file:...") ou vazio (só o tema).
+     */
     var wallpaper: String
-        get() = sp.getString("wallpaper", "")!!
+        get() {
+            // Na primeira vez da versão 2.0, a foto do casal vira o fundo
+            // (a não ser que já houvesse uma imagem própria escolhida)
+            if (!sp.getBoolean("photoOffered", false)) {
+                val current = sp.getString("wallpaper", "")!!
+                sp.edit().putBoolean("photoOffered", true)
+                    .putString("wallpaper", if (current.startsWith("file:")) current else Backdrop.COUPLE_PHOTO)
+                    .apply()
+            }
+            return sp.getString("wallpaper", Backdrop.COUPLE_PHOTO)!!
+        }
         set(value) = sp.edit().putString("wallpaper", value).apply()
 
-    val hasOwnImage get() = wallpaper.startsWith("file:")
-
-    /**
-     * Tema de cores: tom do vidro com qualquer fundo. Até a v0.14 o tema era
-     * guardado em "wallpaper"; esse valor vira o tema inicial.
-     */
+    /** Tema de cores do fundo e dos cartões. */
     var theme: String
-        get() = sp.getString("theme", null) ?: wallpaper.takeIf { it.isNotEmpty() && !hasOwnImage } ?: "aurora"
-        set(value) = sp.edit().putString("theme", value).apply()
+        get() = sp.getString("theme2", "vinho")!!
+        set(value) = sp.edit().putString("theme2", value).apply()
 
-    /** O que desenhar no fundo: a imagem própria ou o fundo do tema. */
-    val background get() = if (hasOwnImage) wallpaper else theme
-
-    /** 0..100 em passos de 10. */
-    var transparency: Int
-        get() = sp.getInt("transparency", 60)
-        set(value) = sp.edit().putInt("transparency", value).apply()
-
-    /** 0 baixo, 1 médio, 2 alto. */
-    var blur: Int
-        get() = sp.getInt("blur", 1)
-        set(value) = sp.edit().putInt("blur", value).apply()
-
-    var reflections: Int
-        get() = sp.getInt("reflections", 1)
-        set(value) = sp.edit().putInt("reflections", value).apply()
+    /** Força da foto no fundo: 0 discreta, 1 média, 2 forte. */
+    var photoIntensity: Int
+        get() = sp.getInt("photoIntensity", 0)
+        set(value) = sp.edit().putInt("photoIntensity", value).apply()
 
     var animations: Int
         get() = sp.getInt("animations", 2)
         set(value) = sp.edit().putInt("animations", value).apply()
 
     var accent: String
-        get() = sp.getString("accent", Glass.accents[0].id)!!
-        set(value) = sp.edit().putString("accent", value).apply()
-
-    var lightMode: Boolean
-        get() = sp.getBoolean("lightMode", false)
-        set(value) = sp.edit().putBoolean("lightMode", value).apply()
+        get() = sp.getString("accent2", Style.accents[0].id)!!
+        set(value) = sp.edit().putString("accent2", value).apply()
 
     /** 0 grande, 1 médio, 2 pequeno, 3 mínimo. */
     var iconSize: Int
         get() = sp.getInt("iconSize", 1)
         set(value) = sp.edit().putInt("iconSize", value).apply()
 
-    /** Prateleiras da tela inicial (desligadas, somem da tela; os dados continuam guardados). */
+    /** Fileiras da tela inicial (desligadas, somem da tela; os dados continuam guardados). */
     var showFavorites: Boolean
         get() = sp.getBoolean("showFavorites", false)
         set(value) = sp.edit().putBoolean("showFavorites", value).apply()
 
     var showRecents: Boolean
-        get() = sp.getBoolean("showRecents", false)
+        get() = sp.getBoolean("showRecents", true)
         set(value) = sp.edit().putBoolean("showRecents", value).apply()
 
     /** Filtro do controle ligado (o FilterGuard mantém o sistema de acordo). */
@@ -90,14 +82,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("filterEnabled", true)
         set(value) = sp.edit().putBoolean("filterEnabled", value).apply()
 
-    /** Copia os ajustes visuais para o estado global do vidro. */
-    fun applyToGlass() {
-        Glass.transparency = transparency
-        Glass.reflections = reflections
-        Glass.animations = animations
-        Glass.lightMode = lightMode
-        Glass.accentColor = Glass.accent(accent).color
-        Glass.themeTint = Wallpapers.tint(theme)
+    /** Copia os ajustes visuais para o estado global da tela. */
+    fun applyToStyle() {
+        Style.animations = animations
+        Style.accentColor = Style.accent(accent).color
+        Backdrop.applyTheme(theme)
     }
 
     fun toggleFavorite(pkg: String) {

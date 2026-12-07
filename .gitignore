@@ -12,3 +12,4 @@ keystore.properties
 REGISTRO.md
 /dist/
 scripts/alteracoes.txt
+scripts/*.apk

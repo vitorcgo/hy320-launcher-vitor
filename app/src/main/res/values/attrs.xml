@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <declare-styleable name="GlassLayout">
-        <!-- Raio dos cantos do vidro -->
-        <attr name="glassRadius" format="dimension" />
+    <declare-styleable name="FocusCard">
+        <!-- Raio dos cantos -->
+        <attr name="cardRadius" format="dimension" />
         <!-- Cantos totalmente redondos (cápsula ou círculo) -->
-        <attr name="glassPill" format="boolean" />
+        <attr name="cardPill" format="boolean" />
+        <!-- Quanto cresce com o foco (1 = não cresce) -->
+        <attr name="focusScale" format="float" />
+        <!-- Borda de destaque ao receber foco -->
+        <attr name="focusBorder" format="boolean" />
     </declare-styleable>
 </resources>

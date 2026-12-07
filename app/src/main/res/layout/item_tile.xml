@@ -1,46 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bloco de app: vidro + arte original do app com acabamento de vidro -->
-<dev.hy320.launcher.glass.GlassTile xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- App: cartão com a arte do app e o nome embaixo -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="9dp"
-    android:padding="7dp"
-    app:glassRadius="20dp">
+    android:layout_margin="8dp"
+    android:clipChildren="false"
+    android:focusable="false"
+    android:orientation="vertical">
 
-    <LinearLayout
+    <dev.hy320.launcher.ui.FocusCard
+        android:id="@+id/card"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:layout_height="82dp"
+        app:cardRadius="10dp">
 
-        <FrameLayout
-            android:id="@+id/iconFrame"
+        <ImageView
+            android:id="@+id/image"
             android:layout_width="match_parent"
-            android:layout_height="84dp">
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no" />
+    </dev.hy320.launcher.ui.FocusCard>
 
-            <ImageView
-                android:id="@+id/image"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:importantForAccessibility="no" />
-
-            <!-- Brilho de vidro sobre a arte do app -->
-            <View
-                android:id="@+id/gloss"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/icon_gloss" />
-        </FrameLayout>
-
-        <TextView
-            android:id="@+id/label"
-            style="@style/GlassText"
-            android:layout_width="match_parent"
-            android:layout_marginTop="6dp"
-            android:layout_marginBottom="1dp"
-            android:ellipsize="end"
-            android:gravity="center"
-            android:maxLines="1"
-            android:textSize="13sp" />
-    </LinearLayout>
-</dev.hy320.launcher.glass.GlassTile>
+    <TextView
+        android:id="@+id/label"
+        style="@style/Text.Secondary"
+        android:layout_width="match_parent"
+        android:layout_marginTop="7dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textSize="13sp" />
+</LinearLayout>

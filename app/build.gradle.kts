@@ -20,8 +20,8 @@ android {
         minSdk = 30
         // targetSdk 30 = mesmo comportamento do Android 11 do projetor
         targetSdk = 30
-        versionCode = 17
-        versionName = "1.0"
+        versionCode = 18
+        versionName = "2.0"
     }
 
     buildFeatures {

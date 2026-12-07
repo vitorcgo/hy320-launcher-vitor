@@ -6,7 +6,7 @@ import android.os.Environment
 import android.os.storage.StorageManager
 import android.provider.MediaStore
 import android.util.Log
-import dev.hy320.launcher.glass.Wallpapers
+import dev.hy320.launcher.ui.Backdrop
 import java.io.File
 
 /**
@@ -24,7 +24,7 @@ object WallpaperImport {
 
     /** Cria a pasta interna (se ainda não existe) e copia as imagens novas. Rodar fora da thread de tela. */
     fun run(context: Context): Int {
-        val target = Wallpapers.publicFolder()
+        val target = Backdrop.publicFolder()
         if (!target.isDirectory && !target.mkdirs()) {
             // No boot, o armazenamento ainda pode estar montando; tenta de novo quando montar
             Log.w(TAG, "Pasta ${target.path} indisponível")
@@ -40,10 +40,10 @@ object WallpaperImport {
             // LIKE ignora maiúsculas/minúsculas; só a pasta da raiz, sem subpastas
             val query = context.contentResolver.query(
                 images, columns, "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?",
-                arrayOf("${Wallpapers.FOLDER}/"), null,
+                arrayOf("${Backdrop.FOLDER}/"), null,
             ) ?: continue
             query.use { cursor ->
-                Log.i(TAG, "Pendrive $volume: ${cursor.count} imagem(ns) na pasta ${Wallpapers.FOLDER}")
+                Log.i(TAG, "Pendrive $volume: ${cursor.count} imagem(ns) na pasta ${Backdrop.FOLDER}")
                 while (cursor.moveToNext()) {
                     val name = cursor.getString(1) ?: continue
                     val dest = File(target, name)

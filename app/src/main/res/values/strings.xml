@@ -1,12 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Início</string>
+    <string name="brand">Início</string>
+
+    <!-- Destaque -->
+    <string name="hero_chip">♥  Nosso cinema</string>
+    <string name="hero_morning">Bom dia</string>
+    <string name="hero_afternoon">Boa tarde</string>
+    <string name="hero_night">Boa noite</string>
+    <string name="hero_subtitle">O que vamos assistir hoje?</string>
+    <string name="hero_continue">Continuar: %1$s</string>
+    <string name="hero_all_apps">Ver aplicativos</string>
+    <string name="hero_customize">Personalizar</string>
     <string name="open_failed">Não foi possível abrir %1$s</string>
 
     <!-- Seções -->
     <string name="section_favorites">Favoritos</string>
-    <string name="section_recents">Recentes</string>
-    <string name="section_apps">Aplicativos</string>
+    <string name="section_recents">Continuar de onde parou</string>
+    <string name="section_apps">Todos os apps</string>
     <string name="dock_empty">Segure OK em um app (ou aperte Menu) e escolha \"Adicionar aos favoritos\"</string>
 
     <!-- Atalhos -->
@@ -15,6 +26,19 @@
     <string name="bluetooth">Bluetooth</string>
     <string name="inputs">Entradas</string>
     <string name="customize">Personalizar</string>
+    <string name="picture">Imagem</string>
+
+    <!-- Imagem do projetor -->
+    <string name="picture_brightness">Brilho</string>
+    <string name="picture_contrast">Contraste</string>
+    <string name="picture_saturation">Saturação</string>
+    <string name="picture_hue">Matiz</string>
+    <string name="picture_temperature">Temperatura de cor</string>
+    <string name="temp_0">Padrão</string>
+    <string name="temp_1">Modo 1</string>
+    <string name="temp_2">Modo 2</string>
+    <string name="picture_reset">Voltar ao padrão de fábrica</string>
+    <string name="picture_unavailable">Os ajustes de imagem não estão disponíveis neste projetor. Use Configurações → Projeção.</string>
 
     <!-- Opções do app -->
     <string name="opt_add_favorite">Adicionar aos favoritos</string>
@@ -27,31 +51,26 @@
 
     <!-- Personalizar -->
     <string name="set_theme">Tema</string>
-    <string name="images_off">Nenhuma (fundo do tema)</string>
-    <string name="set_transparency">Transparência</string>
-    <string name="set_blur">Desfoque</string>
-    <string name="set_reflections">Reflexos</string>
+    <string name="images_off">Sem foto (só o tema)</string>
+    <string name="images_couple">♥  Nós dois</string>
+    <string name="set_photo_intensity">Foto no fundo</string>
+    <string name="intensity_low">Discreta</string>
+    <string name="intensity_medium">Média</string>
+    <string name="intensity_high">Forte</string>
     <string name="set_animations">Animações</string>
     <string name="set_accent">Cor de destaque</string>
-    <string name="set_light_mode">Modo leve</string>
     <string name="set_icon_size">Tamanho dos ícones</string>
     <string name="size_large">Grande</string>
     <string name="size_medium">Médio</string>
     <string name="size_small">Pequeno</string>
     <string name="size_minimum">Mínimo</string>
-    <string name="set_show_favorites">Mostrar Favoritos</string>
-    <string name="set_show_recents">Mostrar Recentes</string>
+    <string name="set_show_favorites">Fileira de favoritos</string>
+    <string name="set_show_recents">Fileira \"Continuar\"</string>
     <string name="set_filter">Filtro do controle</string>
     <string name="set_hidden">Apps ocultos</string>
-    <string name="set_own_images">Imagens próprias</string>
+    <string name="set_own_images">Fundo</string>
     <string name="set_about">Sobre</string>
 
-    <string name="level_low">Baixo</string>
-    <string name="level_medium">Médio</string>
-    <string name="level_high">Alto</string>
-    <string name="refl_off">Desligados</string>
-    <string name="refl_soft">Suaves</string>
-    <string name="refl_strong">Intensos</string>
     <string name="anim_off">Desligadas</string>
     <string name="anim_reduced">Reduzidas</string>
     <string name="anim_full">Completas</string>
@@ -65,11 +84,12 @@
     <string name="images_help_1">Copie imagens JPG ou PNG para a pasta Pictures/Wallpapers do projetor.</string>
     <string name="images_help_usb">Ou crie uma pasta \"Wallpapers\" no pendrive: ao conectá-lo, as imagens novas são copiadas sozinhas.</string>
     <string name="images_none">Nenhuma imagem própria ainda</string>
-    <string name="images_imported">%1$d imagem(ns) nova(s) copiada(s) do pendrive. Veja em Personalizar → Imagens próprias</string>
+    <string name="images_imported">%1$d imagem(ns) nova(s) copiada(s) do pendrive. Veja em Personalizar → Fundo</string>
     <string name="images_permission">Permitir leitura das imagens</string>
     <string name="about_version">Versão %1$s</string>
     <string name="about_author">Criado por Claudio Segura Psicologia e Tecnologia Ltda</string>
     <string name="about_made_with">Feito com Claude Opus 5.5</string>
+    <string name="about_credits">Ajustes de imagem e tecla HDMI: ideias do projeto ReHY320. Otimizações e bloqueio de anúncios: ideias de outros projetos da comunidade.</string>
     <string name="about_filter">Filtro do controle: %1$s</string>
     <string name="filter_on">ativo</string>
     <string name="filter_off">desligado</string>
